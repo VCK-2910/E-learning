@@ -1,0 +1,192 @@
+version: '3.8'
+
+services:
+  # =====================================================
+  # MySQL Databases - Microservices
+  # =====================================================
+  
+  # User Service Database
+  mysql-user-service:
+    image: mysql:8.0
+    container_name: elearning-user-db
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: root123
+      MYSQL_DATABASE: user_service_db
+      MYSQL_USER: user_svc
+      MYSQL_PASSWORD: user_pass123
+    ports:
+      - "3306:3306"
+    volumes:
+      - user_service_data:/var/lib/mysql
+      - ./01_user_service_db.sql:/docker-entrypoint-initdb.d/01_init.sql
+    command: --default-authentication-plugin=mysql_native_password --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    networks:
+      - elearning-network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-proot123"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Course Service Database
+  mysql-course-service:
+    image: mysql:8.0
+    container_name: elearning-course-db
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: root123
+      MYSQL_DATABASE: course_service_db
+      MYSQL_USER: course_svc
+      MYSQL_PASSWORD: course_pass123
+    ports:
+      - "3307:3306"
+    volumes:
+      - course_service_data:/var/lib/mysql
+      - ./02_course_service_db.sql:/docker-entrypoint-initdb.d/02_init.sql
+    command: --default-authentication-plugin=mysql_native_password --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    networks:
+      - elearning-network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-proot123"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Enrollment Service Database
+  mysql-enrollment-service:
+    image: mysql:8.0
+    container_name: elearning-enrollment-db
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: root123
+      MYSQL_DATABASE: enrollment_service_db
+      MYSQL_USER: enroll_svc
+      MYSQL_PASSWORD: enroll_pass123
+    ports:
+      - "3308:3306"
+    volumes:
+      - enrollment_service_data:/var/lib/mysql
+      - ./03_enrollment_service_db.sql:/docker-entrypoint-initdb.d/03_init.sql
+    command: --default-authentication-plugin=mysql_native_password --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    networks:
+      - elearning-network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-proot123"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Payment Service Database
+  mysql-payment-service:
+    image: mysql:8.0
+    container_name: elearning-payment-db
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: root123
+      MYSQL_DATABASE: payment_service_db
+      MYSQL_USER: payment_svc
+      MYSQL_PASSWORD: payment_pass123
+    ports:
+      - "3309:3306"
+    volumes:
+      - payment_service_data:/var/lib/mysql
+      - ./04_payment_service_db.sql:/docker-entrypoint-initdb.d/04_init.sql
+    command: --default-authentication-plugin=mysql_native_password --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    networks:
+      - elearning-network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-proot123"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # =====================================================
+  # Redis Cache (Shared)
+  # =====================================================
+  redis:
+    image: redis:7-alpine
+    container_name: elearning-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes
+    networks:
+      - elearning-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # =====================================================
+  # RabbitMQ Message Queue
+  # =====================================================
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    container_name: elearning-rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: admin
+      RABBITMQ_DEFAULT_PASS: admin123
+    ports:
+      - "5672:5672"   # AMQP port
+      - "15672:15672" # Management UI
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    networks:
+      - elearning-network
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # =====================================================
+  # phpMyAdmin (Database Management UI)
+  # =====================================================
+  phpmyadmin:
+    image: phpmyadmin:latest
+    container_name: elearning-phpmyadmin
+    restart: unless-stopped
+    environment:
+      PMA_ARBITRARY: 1
+      PMA_HOST: mysql-user-service
+      PMA_PORT: 3306
+      PMA_USER: root
+      PMA_PASSWORD: root123
+    ports:
+      - "8080:80"
+    networks:
+      - elearning-network
+    depends_on:
+      - mysql-user-service
+      - mysql-course-service
+      - mysql-enrollment-service
+      - mysql-payment-service
+
+# =====================================================
+# VOLUMES
+# =====================================================
+volumes:
+  user_service_data:
+    driver: local
+  course_service_data:
+    driver: local
+  enrollment_service_data:
+    driver: local
+  payment_service_data:
+    driver: local
+  redis_data:
+    driver: local
+  rabbitmq_data:
+    driver: local
+
+# =====================================================
+# NETWORKS
+# =====================================================
+networks:
+  elearning-network:
+    driver: bridge

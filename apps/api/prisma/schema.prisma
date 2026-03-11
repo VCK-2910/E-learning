@@ -1,0 +1,109 @@
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["fullTextSearch"]
+  binaryTargets   = ["native", "linux-musl-openssl-3.0.x"]
+}
+
+// ============================================
+// USER SERVICE DATABASE (user_service_db)
+// Microservices Architecture - Database per Service
+// ============================================
+
+/// Users table - Stores account information for Learners, Instructors, and Admins
+model User {
+  id             String      @id @db.Char(36)
+  email          String      @unique @db.VarChar(255)
+  passwordHash   String?     @map("password_hash") @db.VarChar(255)
+  role           Role        @default(LEARNER)
+  fullName       String      @map("full_name") @db.VarChar(100)
+  avatarUrl      String?     @map("avatar_url") @db.VarChar(255)
+  bio            String?     @db.Text
+  status         UserStatus  @default(ACTIVE)
+  emailVerified  Boolean     @default(false) @map("email_verified")
+  lastLoginAt    DateTime?   @map("last_login_at") @db.Timestamp(0)
+  createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamp(0)
+  updatedAt      DateTime    @updatedAt @map("updated_at") @db.Timestamp(0)
+
+  // Relations within User Service only
+  sessions            UserSession[]
+  passwordResets      PasswordReset[]
+  emailVerifications  EmailVerification[]
+
+  @@index([email], map: "idx_email")
+  @@index([role], map: "idx_role")
+  @@index([status], map: "idx_status")
+  @@index([createdAt], map: "idx_created_at")
+  @@map("users")
+}
+
+/// UserSessions - Manage login sessions and JWT token blacklist
+model UserSession {
+  id         String    @id @db.Char(36)
+  userId     String    @map("user_id") @db.Char(36)
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenJti   String    @unique @map("token_jti") @db.VarChar(255)
+  expiresAt  DateTime  @map("expires_at") @db.Timestamp(0)
+  ipAddress  String?   @map("ip_address") @db.VarChar(50)
+  userAgent  String?   @map("user_agent") @db.VarChar(255)
+  isActive   Boolean   @default(true) @map("is_active")
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamp(0)
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamp(0)
+
+  @@index([userId], map: "idx_user_id")
+  @@index([tokenJti], map: "idx_token_jti")
+  @@index([expiresAt], map: "idx_expires_at")
+  @@index([isActive], map: "idx_is_active")
+  @@map("user_sessions")
+}
+
+/// PasswordResets - Manage password reset tokens
+model PasswordReset {
+  id        Int       @id @default(autoincrement())
+  userId    String    @map("user_id") @db.Char(36)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token     String    @unique @db.VarChar(255)
+  expiresAt DateTime  @map("expires_at") @db.Timestamp(0)
+  usedAt    DateTime? @map("used_at") @db.Timestamp(0)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamp(0)
+
+  @@index([userId], map: "idx_user_id")
+  @@index([token], map: "idx_token")
+  @@index([expiresAt], map: "idx_expires_at")
+  @@map("password_resets")
+}
+
+/// EmailVerifications - Manage email verification tokens
+model EmailVerification {
+  id         Int       @id @default(autoincrement())
+  userId     String    @map("user_id") @db.Char(36)
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token      String    @unique @db.VarChar(255)
+  expiresAt  DateTime  @map("expires_at") @db.Timestamp(0)
+  verifiedAt DateTime? @map("verified_at") @db.Timestamp(0)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamp(0)
+
+  @@index([userId], map: "idx_user_id")
+  @@index([token], map: "idx_token")
+  @@index([expiresAt], map: "idx_expires_at")
+  @@map("email_verifications")
+}
+
+enum Role {
+  LEARNER
+  INSTRUCTOR
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  BANNED
+}
+
+
+
